@@ -4,8 +4,10 @@ namespace GameCSharp.WinForms;
 
 internal sealed class GameForm : Form
 {
+    private const string EmptyHistory = "Здесь появится первый ход.";
     private static readonly Color Background = Color.FromArgb(18, 28, 27);
     private static readonly Color PanelBackground = Color.FromArgb(30, 46, 43);
+    private static readonly Color HistoryBackground = Color.FromArgb(43, 64, 60);
     private static readonly Color TextColor = Color.FromArgb(242, 245, 238);
     private static readonly Color MutedText = Color.FromArgb(193, 208, 199);
     private static readonly Color Accent = Color.FromArgb(253, 207, 116);
@@ -24,7 +26,8 @@ internal sealed class GameForm : Form
 
     public GameForm()
     {
-        Text = "Русские шашки";
+        string version = typeof(GameForm).Assembly.GetName().Version!.ToString(3);
+        Text = $"Русские шашки {version}";
         StartPosition = FormStartPosition.CenterScreen;
         AutoScaleDimensions = new SizeF(96, 96);
         AutoScaleMode = AutoScaleMode.Dpi;
@@ -78,9 +81,10 @@ internal sealed class GameForm : Form
             AccessibleName = "История ходов",
             Dock = DockStyle.Fill,
             Margin = new Padding(0, 0, 0, 8),
-            BackColor = Background,
+            BackColor = HistoryBackground,
             ForeColor = TextColor,
-            BorderStyle = BorderStyle.None,
+            BorderStyle = BorderStyle.FixedSingle,
+            Text = EmptyHistory,
             ReadOnly = true,
             DetectUrls = false,
             ScrollBars = RichTextBoxScrollBars.Vertical,
@@ -137,7 +141,14 @@ internal sealed class GameForm : Form
     private void RefreshMoveHistory()
     {
         List<string> entries = game.MoveHistory;
-        if (historyEntriesShown > entries.Count)
+        if (entries.Count == 0)
+        {
+            moveHistory.Text = EmptyHistory;
+            historyEntriesShown = 0;
+            return;
+        }
+
+        if (historyEntriesShown == 0 || historyEntriesShown > entries.Count)
         {
             moveHistory.Clear();
             historyEntriesShown = 0;

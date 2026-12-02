@@ -4,7 +4,9 @@
 
 ## Запуск на Windows
 
-Свежая сборка из ветки `main` доступна как `GameCSharp-win-x64` в [Windows build](../../actions/workflows/windows.yml). Готовые выпуски находятся в [Releases](../../releases/latest). Распакуйте весь архив и откройте `GameCSharp.exe`. Устанавливать .NET отдельно не нужно.
+[Скачайте последний выпуск для Windows x64](../../releases/latest/download/GameCSharp-win-x64.zip). Распакуйте весь архив в новую папку и откройте из неё `GameCSharp.exe`. Устанавливать .NET отдельно не нужно. Версия указана в заголовке окна.
+
+Сборки последних изменений в `main` доступны в [Windows build](../../actions/workflows/windows.yml).
 
 Для запуска из исходников установите .NET 10 SDK и выполните из папки решения:
 
