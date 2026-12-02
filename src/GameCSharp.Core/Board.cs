@@ -4,7 +4,7 @@ namespace GameCSharp.Core;
 
 public sealed class Board
 {
-    public const int Size = 8;
+    internal const int Size = 8;
     private static readonly (int X, int Y)[] DiagonalOffsets = [(-1, -1), (1, -1), (-1, 1), (1, 1)];
     private readonly Checker?[,] pieces = new Checker?[Size, Size];
     private readonly HashSet<Point> captured = [];
@@ -24,7 +24,7 @@ public sealed class Board
         }
     }
 
-    public bool IsInside(int x, int y) => x is >= 0 and < Size && y is >= 0 and < Size;
+    internal bool IsInside(int x, int y) => x is >= 0 and < Size && y is >= 0 and < Size;
 
     public Checker? GetPiece(int x, int y) => IsInside(x, y) ? pieces[x, y] : null;
 
@@ -34,13 +34,14 @@ public sealed class Board
         if (!IsInside(to.X, to.Y) || GetPiece(to.X, to.Y) is not null)
             throw new ArgumentException("Для перемещения нужна свободная клетка на доске.", nameof(to));
 
+        bool isWhite = piece.GetColor();
+        int lastRow = isWhite ? 0 : Size - 1;
+        if (piece is not King && to.Y == lastRow)
+            piece = new King(isWhite);
+
         pieces[from.X, from.Y] = null;
         pieces[to.X, to.Y] = piece;
     }
-
-    public void RemovePiece(int x, int y) => pieces[x, y] = null;
-
-    internal void Promote(Point point, bool isWhite) => pieces[point.X, point.Y] = new King(isWhite);
 
     internal bool WasCaptured(Point point) => captured.Contains(point);
 
@@ -52,7 +53,7 @@ public sealed class Board
     internal void RemoveCapturedPieces()
     {
         foreach (Point point in captured)
-            RemovePiece(point.X, point.Y);
+            pieces[point.X, point.Y] = null;
 
         captured.Clear();
     }

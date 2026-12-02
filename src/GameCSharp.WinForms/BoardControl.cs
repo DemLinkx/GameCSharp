@@ -29,7 +29,7 @@ internal sealed class BoardControl : Control
 
     public void RefreshBoard()
     {
-        selected = game.ContinuingFrom;
+        selected = GetContinuationSource();
         DescribeKeyboardSquare();
         Invalidate();
     }
@@ -46,8 +46,9 @@ internal sealed class BoardControl : Control
         using var dark = new SolidBrush(DarkSquare);
         using var highlight = new SolidBrush(Selection);
         using var focus = new Pen(Color.White, Math.Max(1f, cell / 28f)) { DashStyle = DashStyle.Dash };
-        var playable = game.LegalMoves.Select(move => move.From).ToHashSet();
-        var destinations = game.LegalMoves.Where(move => move.From == selected).Select(move => move.To).ToHashSet();
+        List<Move> legalMoves = game.GetLegalMoves();
+        var playable = legalMoves.Select(move => move.From).ToHashSet();
+        var destinations = legalMoves.Where(move => move.From == selected).Select(move => move.To).ToHashSet();
         Color coordinateColor = Color.FromArgb(194, 208, 198);
         const TextFormatFlags centered = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter;
 
@@ -202,17 +203,21 @@ internal sealed class BoardControl : Control
     {
         if (selected is Point from && game.MakeMove(from, square))
         {
-            selected = game.ContinuingFrom;
+            selected = GetContinuationSource();
             MovePlayed?.Invoke(this, EventArgs.Empty);
         }
-        else if (game.ContinuingFrom is null)
+        else if (!game.IsCaptureInProgress)
         {
-            selected = selected != square && game.LegalMoves.Any(move => move.From == square) ? square : null;
+            selected = selected != square && game.GetLegalMoves().Any(move => move.From == square) ? square : null;
         }
 
         DescribeKeyboardSquare();
         Invalidate();
     }
+
+    private Point? GetContinuationSource() => game.IsCaptureInProgress
+        ? game.GetLegalMoves()[0].From
+        : null;
 
     private void DescribeKeyboardSquare()
     {

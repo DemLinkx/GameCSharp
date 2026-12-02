@@ -104,7 +104,7 @@ internal sealed class GameForm : Form
     {
         whiteScore.Text = $"Белые   ·   {game.CountPieces(isWhite: true)}";
         blackScore.Text = $"Чёрные   ·   {game.CountPieces(isWhite: false)}";
-        drawButton.Enabled = !game.IsFinished && game.ContinuingFrom is null;
+        drawButton.Enabled = !game.IsFinished && !game.IsCaptureInProgress;
         RefreshMoveHistory();
 
         if (game.Winner is Player winner)
@@ -125,9 +125,9 @@ internal sealed class GameForm : Form
         else
         {
             turn.Text = game.CurrentPlayer.IsWhite() ? "Ход белых" : "Ход чёрных";
-            if (game.ContinuingFrom is not null)
+            if (game.IsCaptureInProgress)
                 hint.Text = "Продолжите взятие той же шашкой.";
-            else if (game.LegalMoves.Any(move => move.Captured is not null))
+            else if (game.GetLegalMoves().Any(move => move.Captured is not null))
                 hint.Text = "Есть взятие. Выберите отмеченную шашку.";
             else
                 hint.Text = "Выберите шашку и клетку для хода.";
@@ -136,7 +136,7 @@ internal sealed class GameForm : Form
 
     private void RefreshMoveHistory()
     {
-        IReadOnlyList<string> entries = game.MoveHistory;
+        List<string> entries = game.MoveHistory;
         if (historyEntriesShown > entries.Count)
         {
             moveHistory.Clear();

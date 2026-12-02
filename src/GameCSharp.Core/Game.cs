@@ -2,9 +2,7 @@ using System.Drawing;
 
 namespace GameCSharp.Core;
 
-public enum DrawReason { Agreement, Repetition, KingMoves }
-
-public readonly record struct Move(Point From, Point To, Point? Captured);
+internal enum DrawReason { Agreement, Repetition, KingMoves }
 
 public sealed class Game
 {
@@ -13,51 +11,52 @@ public sealed class Game
     private readonly Player whitePlayer;
     private readonly Player blackPlayer;
     private readonly Dictionary<string, int> repetitions = [];
-    private readonly List<string> moveHistory = [];
+    private readonly List<string> history = [];
     private readonly List<Point> currentRoute = [];
+    private Player currentPlayer;
+    private List<Move> legalMoves = [];
     private int quietKingMoves;
 
-    public Player CurrentPlayer { get; private set; }
-    public Player? Winner { get; private set; }
-    public DrawReason? Draw { get; private set; }
-    public bool IsFinished => Winner is not null || Draw is not null;
-    public Point? ContinuingFrom { get; private set; }
-    public IReadOnlyList<Move> LegalMoves { get; private set; } = Array.Empty<Move>();
-    public IReadOnlyList<string> MoveHistory { get; }
+    internal Player CurrentPlayer => currentPlayer;
+    internal Player? Winner { get; private set; }
+    internal DrawReason? Draw { get; private set; }
+    internal bool IsFinished => Winner is not null || Draw is not null;
+    internal bool IsCaptureInProgress => currentRoute.Count > 0;
+    internal List<string> MoveHistory => new List<string>(history);
 
     public Game(string whiteName = "Белые", string blackName = "Чёрные")
     {
         whitePlayer = new Player(whiteName, isWhite: true);
         blackPlayer = new Player(blackName, isWhite: false);
-        CurrentPlayer = whitePlayer;
-        MoveHistory = moveHistory.AsReadOnly();
+        currentPlayer = whitePlayer;
         StartGame();
     }
 
     public void StartGame()
     {
         board.Initialize();
-        CurrentPlayer = whitePlayer;
-        ContinuingFrom = null;
+        currentPlayer = whitePlayer;
         Winner = null;
         Draw = null;
         quietKingMoves = 0;
         currentRoute.Clear();
-        moveHistory.Clear();
+        history.Clear();
         repetitions.Clear();
-        LegalMoves = FindLegalMoves();
+        legalMoves = FindLegalMoves();
         RecordPosition();
     }
 
-    public Checker? PieceAt(Point point) => board.GetPiece(point.X, point.Y);
+    public List<Move> GetLegalMoves() => new List<Move>(legalMoves);
 
-    public bool WasCapturedThisTurn(Point point) => board.WasCaptured(point);
+    internal Checker? PieceAt(Point point) => board.GetPiece(point.X, point.Y);
 
-    public int CountPieces(bool isWhite) => OccupiedCells().Count(cell => cell.Figure.GetColor() == isWhite);
+    internal bool WasCapturedThisTurn(Point point) => board.WasCaptured(point);
+
+    internal int CountPieces(bool isWhite) => OccupiedCells().Count(cell => cell.Figure.GetColor() == isWhite);
 
     public bool MakeMove(Point from, Point to)
     {
-        foreach (Move move in LegalMoves)
+        foreach (Move move in legalMoves)
         {
             if (move.From != from || move.To != to)
                 continue;
@@ -69,32 +68,25 @@ public sealed class Game
         return false;
     }
 
-    public bool CheckWinner() => Winner is not null;
-
-    public bool AgreeDraw()
+    internal bool AgreeDraw()
     {
-        if (IsFinished || ContinuingFrom is not null)
+        if (IsFinished || IsCaptureInProgress)
             return false;
 
         FinishDraw(DrawReason.Agreement);
         return true;
     }
 
-    private void SwitchPlayer() => CurrentPlayer = CurrentPlayer.IsWhite() ? blackPlayer : whitePlayer;
+    private void SwitchPlayer() => currentPlayer = currentPlayer.IsWhite() ? blackPlayer : whitePlayer;
 
     private void Apply(Move move)
     {
         Checker checker = PieceAt(move.From)!;
-        bool isWhite = checker.GetColor();
         board.MovePiece(move.From, move.To);
 
         if (currentRoute.Count == 0)
             currentRoute.Add(move.From);
         currentRoute.Add(move.To);
-
-        int promotionRow = isWhite ? 0 : Board.Size - 1;
-        if (checker is not King && move.To.Y == promotionRow)
-            board.Promote(move.To, isWhite);
 
         if (move.Captured is Point captured)
         {
@@ -103,25 +95,23 @@ public sealed class Game
             List<Move> nextCaptures = MovesFor(PieceAt(move.To)!, move.To).Where(step => step.Captured is not null).ToList();
             if (nextCaptures.Count > 0)
             {
-                ContinuingFrom = move.To;
-                LegalMoves = nextCaptures.AsReadOnly();
+                legalMoves = nextCaptures;
                 return;
             }
 
             board.RemoveCapturedPieces();
         }
 
-        ContinuingFrom = null;
         bool quietKingMove = checker is King && move.Captured is null;
         quietKingMoves = quietKingMove ? quietKingMoves + 1 : 0;
         if (!quietKingMove)
             repetitions.Clear();
 
-        Player mover = CurrentPlayer;
+        Player mover = currentPlayer;
         RecordMove(mover, move.Captured is not null);
         SwitchPlayer();
-        LegalMoves = FindLegalMoves();
-        if (LegalMoves.Count == 0)
+        legalMoves = FindLegalMoves();
+        if (legalMoves.Count == 0)
             Winner = mover;
         else if (RecordPosition() == 3)
             FinishDraw(DrawReason.Repetition);
@@ -133,7 +123,7 @@ public sealed class Game
     {
         string separator = isCapture ? ":" : "–";
         string route = string.Join(separator, currentRoute.Select(FormatSquare));
-        moveHistory.Add($"{moveHistory.Count + 1}. {mover.GetName()}  {route}");
+        history.Add($"{history.Count + 1}. {mover.GetName()}  {route}");
         currentRoute.Clear();
     }
 
@@ -152,20 +142,20 @@ public sealed class Game
     private IEnumerable<Move> MovesFor(Checker checker, Point from) =>
         checker.GetPossibleMoves(board, from).Select(to => new Move(from, to, board.FindJumpedPiece(from, to)));
 
-    private IReadOnlyList<Move> FindLegalMoves()
+    private List<Move> FindLegalMoves()
     {
         List<Move> moves = OccupiedCells()
-            .Where(cell => cell.Figure.GetColor() == CurrentPlayer.IsWhite())
+            .Where(cell => cell.Figure.GetColor() == currentPlayer.IsWhite())
             .SelectMany(cell => MovesFor(cell.Figure, cell.Cell)).ToList();
         List<Move> captures = moves.Where(move => move.Captured is not null).ToList();
-        return (captures.Count == 0 ? moves : captures).AsReadOnly();
+        return captures.Count == 0 ? moves : captures;
     }
 
     private int RecordPosition()
     {
         Span<char> key = stackalloc char[Board.Size * Board.Size + 1];
         key.Fill('.');
-        key[0] = CurrentPlayer.IsWhite() ? 'w' : 'b';
+        key[0] = currentPlayer.IsWhite() ? 'w' : 'b';
         foreach (var (cell, figure) in OccupiedCells())
         {
             char side = figure.GetColor() ? 'w' : 'b';
@@ -181,6 +171,6 @@ public sealed class Game
     private void FinishDraw(DrawReason reason)
     {
         Draw = reason;
-        LegalMoves = Array.Empty<Move>();
+        legalMoves.Clear();
     }
 }
